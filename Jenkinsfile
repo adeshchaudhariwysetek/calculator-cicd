@@ -26,8 +26,10 @@ pipeline {
             steps {
                 sh '''
                     set -e
+
                     echo "Calculator source:"
                     ls -la
+
                     echo "Git commit:"
                     git rev-parse --short HEAD
                 '''
@@ -38,34 +40,43 @@ pipeline {
             steps {
                 sh '''
                     set -e
+
                     export PATH=/usr/local/bin:$PATH
 
                     podman build \
-                       --cgroup-manager=cgroupfs \
-                       -t "$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER" \
-                       .
+                      --cgroup-manager=cgroupfs \
+                      -t "$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER" \
+                      .
                 '''
             }
         }
 
         stage('Login to OpenShift Registry') {
             steps {
-                withCredentials([
-                    string(
-                        credentialsId: 'openshift-service-account-token',
-                        variable: 'OC_TOKEN'
-                    )
-                ]) {
-                    sh '''
-                        set -e
-                        export PATH=/usr/local/bin:$PATH
+                script {
+                    openshift.withCluster() {
+                        openshift.withCredentials('openshift-service-account-token') {
 
-                        podman login \
-                          --tls-verify=false \
-                          -u jenkins \
-                          -p "$OC_TOKEN" \
-                          "$REGISTRY"
-                    '''
+                            sh '''
+                                set -e
+
+                                export PATH=/usr/local/bin:$PATH
+
+                                echo "Testing OpenShift authentication:"
+                                oc whoami
+
+                                echo "Logging in to OpenShift internal registry:"
+
+                                podman login \
+                                  --tls-verify=false \
+                                  -u jenkins \
+                                  -p "$(oc whoami --show-token)" \
+                                  "$REGISTRY"
+
+                                echo "Registry login successful."
+                            '''
+                        }
+                    }
                 }
             }
         }
@@ -75,42 +86,68 @@ pipeline {
                 sh '''
                     set -e
 
+                    echo "Pushing image:"
+                    echo "$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER"
+
                     podman push \
                       --tls-verify=false \
                       --remove-signatures \
                       "$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER"
+
+                    echo "Image push successful."
                 '''
             }
         }
 
         stage('Deploy to OpenShift') {
             steps {
-                withCredentials([
-                    string(
-                        credentialsId: 'openshift-service-account-token',
-                        variable: 'OC_TOKEN'
-                    )
-                ]) {
-                    sh '''
-                        set -e
-                        export PATH=/usr/local/bin:$PATH
+                script {
+                    openshift.withCluster() {
+                        openshift.withCredentials('openshift-service-account-token') {
 
-                        oc login \
-                          --token="$OC_TOKEN" \
-                          --server=https://api.sno-firewall-openshift.vcenterlocalhost.com:6443 \
-                          --insecure-skip-tls-verify=true
+                            sh '''
+                                set -e
 
-                        oc project "$PROJECT"
+                                export PATH=/usr/local/bin:$PATH
 
-                        oc apply -f openshift/deployment.yaml
-                        oc apply -f openshift/service.yaml
-                        oc apply -f openshift/route.yaml
+                                echo "OpenShift user:"
+                                oc whoami
 
-                        oc set image deployment/calculator \
-                          calculator="$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER"
+                                echo "Switching to project:"
+                                oc project "$PROJECT"
 
-                        oc rollout status deployment/calculator --timeout=180s
-                    '''
+                                echo "Applying Deployment:"
+                                oc apply -f openshift/deployment.yaml
+
+                                echo "Applying Service:"
+                                oc apply -f openshift/service.yaml
+
+                                echo "Applying Route:"
+                                oc apply -f openshift/route.yaml
+
+                                echo "Updating calculator image:"
+
+                                oc set image deployment/calculator \
+                                  calculator="$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER"
+
+                                echo "Waiting for rollout:"
+
+                                oc rollout status deployment/calculator \
+                                  --timeout=180s
+
+                                echo "Deployment successful."
+
+                                echo "Current pods:"
+                                oc get pods -l app=calculator
+
+                                echo "Service:"
+                                oc get svc calculator
+
+                                echo "Route:"
+                                oc get route calculator
+                            '''
+                        }
+                    }
                 }
             }
         }
@@ -120,6 +157,7 @@ pipeline {
         success {
             echo 'Calculator CI/CD pipeline completed successfully.'
         }
+
         failure {
             echo 'Calculator CI/CD pipeline failed.'
         }
