@@ -41,8 +41,9 @@ pipeline {
                     export PATH=/usr/local/bin:$PATH
 
                     podman build \
-                      -t "$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER" \
-                      .
+                       --cgroup-manager=cgroupfs \
+                       -t "$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER" \
+                       .
                 '''
             }
         }
