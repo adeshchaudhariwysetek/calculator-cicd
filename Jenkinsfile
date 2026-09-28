@@ -27,10 +27,16 @@ pipeline {
                 sh '''
                     set -e
 
-                    echo "Calculator source:"
+                    echo "======================================"
+                    echo "Calculator Source"
+                    echo "======================================"
+
                     ls -la
 
-                    echo "Git commit:"
+                    echo "======================================"
+                    echo "Git Commit"
+                    echo "======================================"
+
                     git rev-parse --short HEAD
                 '''
             }
@@ -43,10 +49,16 @@ pipeline {
 
                     export PATH=/usr/local/bin:$PATH
 
+                    echo "======================================"
+                    echo "Building Calculator Container Image"
+                    echo "======================================"
+
                     podman build \
                       --cgroup-manager=cgroupfs \
                       -t "$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER" \
                       .
+
+                    echo "Container image build successful."
                 '''
             }
         }
@@ -54,7 +66,7 @@ pipeline {
         stage('Login to OpenShift Registry') {
             steps {
                 script {
-                    openshift.withCluster() {
+                    openshift.withCluster('sno-openshift') {
                         openshift.withCredentials('openshift-service-account-token') {
 
                             sh '''
@@ -62,10 +74,21 @@ pipeline {
 
                                 export PATH=/usr/local/bin:$PATH
 
-                                echo "Testing OpenShift authentication:"
+                                echo "======================================"
+                                echo "OpenShift Authentication"
+                                echo "======================================"
+
                                 oc whoami
 
-                                echo "Logging in to OpenShift internal registry:"
+                                echo "======================================"
+                                echo "OpenShift Project"
+                                echo "======================================"
+
+                                oc project "$PROJECT"
+
+                                echo "======================================"
+                                echo "Logging in to OpenShift Internal Registry"
+                                echo "======================================"
 
                                 podman login \
                                   --tls-verify=false \
@@ -86,7 +109,13 @@ pipeline {
                 sh '''
                     set -e
 
-                    echo "Pushing image:"
+                    export PATH=/usr/local/bin:$PATH
+
+                    echo "======================================"
+                    echo "Pushing Calculator Image"
+                    echo "======================================"
+
+                    echo "Image:"
                     echo "$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER"
 
                     podman push \
@@ -102,7 +131,7 @@ pipeline {
         stage('Deploy to OpenShift') {
             steps {
                 script {
-                    openshift.withCluster() {
+                    openshift.withCluster('sno-openshift') {
                         openshift.withCredentials('openshift-service-account-token') {
 
                             sh '''
@@ -110,34 +139,55 @@ pipeline {
 
                                 export PATH=/usr/local/bin:$PATH
 
-                                echo "OpenShift user:"
+                                echo "======================================"
+                                echo "OpenShift Authentication"
+                                echo "======================================"
+
                                 oc whoami
 
-                                echo "Switching to project:"
+                                echo "======================================"
+                                echo "Using OpenShift Project"
+                                echo "======================================"
+
                                 oc project "$PROJECT"
 
-                                echo "Applying Deployment:"
+                                echo "======================================"
+                                echo "Applying Deployment"
+                                echo "======================================"
+
                                 oc apply -f openshift/deployment.yaml
 
-                                echo "Applying Service:"
+                                echo "======================================"
+                                echo "Applying Service"
+                                echo "======================================"
+
                                 oc apply -f openshift/service.yaml
 
-                                echo "Applying Route:"
+                                echo "======================================"
+                                echo "Applying Route"
+                                echo "======================================"
+
                                 oc apply -f openshift/route.yaml
 
-                                echo "Updating calculator image:"
+                                echo "======================================"
+                                echo "Updating Calculator Image"
+                                echo "======================================"
 
                                 oc set image deployment/calculator \
                                   calculator="$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER"
 
-                                echo "Waiting for rollout:"
+                                echo "======================================"
+                                echo "Waiting for Deployment Rollout"
+                                echo "======================================"
 
                                 oc rollout status deployment/calculator \
                                   --timeout=180s
 
-                                echo "Deployment successful."
+                                echo "======================================"
+                                echo "Deployment Successful"
+                                echo "======================================"
 
-                                echo "Current pods:"
+                                echo "Pods:"
                                 oc get pods -l app=calculator
 
                                 echo "Service:"
@@ -155,11 +205,16 @@ pipeline {
 
     post {
         success {
+            echo '======================================'
             echo 'Calculator CI/CD pipeline completed successfully.'
+            echo '======================================'
         }
 
         failure {
+            echo '======================================'
             echo 'Calculator CI/CD pipeline failed.'
+            echo '======================================'
         }
     }
 }
+EOF
