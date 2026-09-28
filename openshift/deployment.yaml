@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calculator
+  namespace: jenkins-cicd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: calculator
+  template:
+    metadata:
+      labels:
+        app: calculator
+    spec:
+      containers:
+        - name: calculator
+          image: default-route-openshift-image-registry.apps.sno-firewall-openshift.vcenterlocalhost.com/jenkins-cicd/calculator:latest
+          ports:
+            - containerPort: 3000
+              protocol: TCP

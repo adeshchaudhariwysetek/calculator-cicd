@@ -1,0 +1,11 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: calculator
+  namespace: jenkins-cicd
+spec:
+  to:
+    kind: Service
+    name: calculator
+  port:
+    targetPort: 3000
