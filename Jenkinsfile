@@ -66,38 +66,49 @@ pipeline {
         stage('Login to OpenShift Registry') {
             steps {
                 script {
+
                     openshift.withCluster('sno-openshift') {
+
                         openshift.withCredentials('openshift-service-account-token') {
 
-                            sh '''
-                                set -e
+                            echo "======================================"
+                            echo "OpenShift Authentication"
+                            echo "======================================"
 
-                                export PATH=/usr/local/bin:$PATH
+                            def whoami = openshift.raw('whoami')
 
-                                echo "======================================"
-                                echo "OpenShift Authentication"
-                                echo "======================================"
+                            echo "Authenticated OpenShift user:"
+                            echo whoami.out.trim()
 
-                                oc whoami
+                            echo "======================================"
+                            echo "Getting OpenShift Token"
+                            echo "======================================"
 
-                                echo "======================================"
-                                echo "OpenShift Project"
-                                echo "======================================"
+                            def tokenResult = openshift.raw('whoami', '-t')
+                            def ocToken = tokenResult.out.trim()
 
-                                oc project "$PROJECT"
+                            echo "OpenShift token obtained successfully."
 
-                                echo "======================================"
-                                echo "Logging in to OpenShift Internal Registry"
-                                echo "======================================"
+                            echo "======================================"
+                            echo "Logging in to OpenShift Internal Registry"
+                            echo "======================================"
 
-                                podman login \
-                                  --tls-verify=false \
-                                  -u jenkins \
-                                  -p "$(oc whoami --show-token)" \
-                                  "$REGISTRY"
+                            withEnv(["OC_TOKEN=${ocToken}"]) {
 
-                                echo "Registry login successful."
-                            '''
+                                sh '''
+                                    set +x
+
+                                    export PATH=/usr/local/bin:$PATH
+
+                                    printf '%s' "$OC_TOKEN" | podman login \
+                                      --tls-verify=false \
+                                      --username=jenkins \
+                                      --password-stdin \
+                                      "$REGISTRY"
+
+                                    echo "Registry login successful."
+                                '''
+                            }
                         }
                     }
                 }
@@ -131,71 +142,115 @@ pipeline {
         stage('Deploy to OpenShift') {
             steps {
                 script {
+
                     openshift.withCluster('sno-openshift') {
+
                         openshift.withCredentials('openshift-service-account-token') {
 
-                            sh '''
-                                set -e
+                            echo "======================================"
+                            echo "OpenShift Authentication"
+                            echo "======================================"
 
-                                export PATH=/usr/local/bin:$PATH
+                            def whoami = openshift.raw('whoami')
 
-                                echo "======================================"
-                                echo "OpenShift Authentication"
-                                echo "======================================"
+                            echo "Authenticated OpenShift user:"
+                            echo whoami.out.trim()
 
-                                oc whoami
+                            echo "======================================"
+                            echo "OpenShift Project"
+                            echo "======================================"
 
-                                echo "======================================"
-                                echo "Using OpenShift Project"
-                                echo "======================================"
+                            openshift.withProject('jenkins-cicd') {
 
-                                oc project "$PROJECT"
+                                echo "Applying Deployment..."
 
-                                echo "======================================"
-                                echo "Applying Deployment"
-                                echo "======================================"
+                                openshift.raw(
+                                    'apply',
+                                    '-f',
+                                    'openshift/deployment.yaml'
+                                )
 
-                                oc apply -f openshift/deployment.yaml
+                                echo "Deployment manifest applied."
 
-                                echo "======================================"
-                                echo "Applying Service"
-                                echo "======================================"
+                                echo "Applying Service..."
 
-                                oc apply -f openshift/service.yaml
+                                openshift.raw(
+                                    'apply',
+                                    '-f',
+                                    'openshift/service.yaml'
+                                )
 
-                                echo "======================================"
-                                echo "Applying Route"
-                                echo "======================================"
+                                echo "Service manifest applied."
 
-                                oc apply -f openshift/route.yaml
+                                echo "Applying Route..."
+
+                                openshift.raw(
+                                    'apply',
+                                    '-f',
+                                    'openshift/route.yaml'
+                                )
+
+                                echo "Route manifest applied."
 
                                 echo "======================================"
                                 echo "Updating Calculator Image"
                                 echo "======================================"
 
-                                oc set image deployment/calculator \
-                                  calculator="$REGISTRY/$PROJECT/$IMAGE_NAME:$BUILD_NUMBER"
+                                openshift.raw(
+                                    'set',
+                                    'image',
+                                    'deployment/calculator',
+                                    "calculator=${env.REGISTRY}/${env.PROJECT}/${env.IMAGE_NAME}:${env.BUILD_NUMBER}"
+                                )
+
+                                echo "Calculator image updated."
 
                                 echo "======================================"
                                 echo "Waiting for Deployment Rollout"
                                 echo "======================================"
 
-                                oc rollout status deployment/calculator \
-                                  --timeout=180s
+                                openshift.raw(
+                                    'rollout',
+                                    'status',
+                                    'deployment/calculator',
+                                    '--timeout=180s'
+                                )
 
                                 echo "======================================"
                                 echo "Deployment Successful"
                                 echo "======================================"
 
                                 echo "Pods:"
-                                oc get pods -l app=calculator
+
+                                def pods = openshift.raw(
+                                    'get',
+                                    'pods',
+                                    '-l',
+                                    'app=calculator'
+                                )
+
+                                echo pods.out
 
                                 echo "Service:"
-                                oc get svc calculator
+
+                                def service = openshift.raw(
+                                    'get',
+                                    'svc',
+                                    'calculator'
+                                )
+
+                                echo service.out
 
                                 echo "Route:"
-                                oc get route calculator
-                            '''
+
+                                def route = openshift.raw(
+                                    'get',
+                                    'route',
+                                    'calculator'
+                                )
+
+                                echo route.out
+                            }
                         }
                     }
                 }
@@ -217,4 +272,3 @@ pipeline {
         }
     }
 }
-EOF
