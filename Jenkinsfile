@@ -13,7 +13,7 @@ pipeline {
             steps {
                 checkout([
                     $class: 'GitSCM',
-                    branches: [[name: '*/main']],
+                    branches: [[name: '*/feature/ui-redesign']],
                     userRemoteConfigs: [[
                         url: 'git@github.com:adeshchoudhari0000-afk/calculator-cicd.git',
                         credentialsId: 'github-calculator-ssh'
