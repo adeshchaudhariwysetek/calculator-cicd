@@ -213,7 +213,6 @@ pipeline {
                                     'rollout',
                                     'restart',
                                     'deployment/calculator',
-                                    '--timeout=180s'
                                 )
 
                                 echo "======================================"
