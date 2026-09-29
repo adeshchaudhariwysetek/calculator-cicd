@@ -211,7 +211,7 @@ pipeline {
 
                                 openshift.raw(
                                     'rollout',
-                                    'status',
+                                    'restart',
                                     'deployment/calculator',
                                     '--timeout=180s'
                                 )
